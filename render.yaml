@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: clash-verdict
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: MAX_SCOUTS_PER_IP_HOUR
+        value: "5"
+      - key: MAX_SCOUTS_PER_IP_DAY
+        value: "12"
+      - key: MAX_VERSE_FILLS_PER_IP_DAY
+        value: "2"
+      - key: MAX_DAILY_AI_CALLS
+        value: "200"
+      - key: MAX_MONTHLY_USD
+        value: "5.00"
