@@ -75,10 +75,11 @@ async function fetchSuperheroApiMap() {
 
 async function fetchVsBattlesThumb(name, universe) {
   const base = cleanBaseName(name);
-  const queries = [base];
+  const queries = [];
   if (universe && !REAL_OR_MYTH_RE.test(universe)) {
     queries.push(`${base} ${universe}`);
   }
+  queries.push(base);
 
   for (const q of queries) {
     try {
