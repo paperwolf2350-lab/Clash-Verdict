@@ -6,8 +6,8 @@ import {
   Database,
   Dices,
   Flame,
+  Gamepad2,
   Plus,
-  ShieldCheck,
   Sparkles,
   Swords,
   Trophy,
@@ -53,6 +53,7 @@ import { MatchupResults } from './components/MatchupResults';
 import { TournamentBracket } from './components/TournamentBracket';
 import { MatchHistory } from './components/MatchHistory';
 import { SoloVerse } from './components/SoloVerse';
+import { QuizModes } from './components/QuizModes';
 import { AiSettingsModal, CustomFighterModal } from './components/Modals';
 
 const PRESET_MATCHUPS: Array<[string, string, string]> = [
@@ -69,7 +70,7 @@ const LS_FORCE_AI = 'clash_verdict_force_ai';
 const LS_WEB_SEARCH = 'clash_verdict_web_search';
 
 export default function App() {
-  const [appMode, setAppMode] = useState<'arena' | 'tournament' | 'solo-verse' | 'history'>('arena');
+  const [appMode, setAppMode] = useState<'arena' | 'tournament' | 'solo-verse' | 'quizzes' | 'history'>('arena');
   const [nameA, setNameA] = useState('Superman');
   const [nameB, setNameB] = useState('Son Goku');
   const [condition, setCondition] = useState<BattleCondition>('standard');
@@ -443,6 +444,14 @@ export default function App() {
           </button>
           <button
             type="button"
+            className={`mode-btn ${appMode === 'quizzes' ? 'active' : ''}`}
+            onClick={() => setAppMode('quizzes')}
+          >
+            <Gamepad2 size={16} />
+            Quizzes
+          </button>
+          <button
+            type="button"
             className={`mode-btn ${appMode === 'history' ? 'active' : ''}`}
             onClick={() => setAppMode('history')}
           >
@@ -501,6 +510,17 @@ export default function App() {
               setCostMetrics(recordAiCall('full'));
               return added;
             }}
+            onInspectMatch={(a, b, cond) => {
+              setNameA(a);
+              setNameB(b);
+              setCondition(cond);
+              setAppMode('arena');
+              runSimulation(a, b, cond);
+            }}
+          />
+        ) : appMode === 'quizzes' ? (
+          <QuizModes
+            allFighters={allFighters}
             onInspectMatch={(a, b, cond) => {
               setNameA(a);
               setNameB(b);
