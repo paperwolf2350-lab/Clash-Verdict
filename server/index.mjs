@@ -367,9 +367,41 @@ function addToSharedCache(fighter) {
   saveSharedCache(sharedCache);
 }
 
+const CLASSICAL_LORE_RE =
+  /mythology|biblical|abrahamic|theology|bible|demonology|folklore|historical|real life|real world|nature|wildlife|animal|prehistoric/i;
+
 async function lookupPortraitUrl(name, universe) {
   const clean = String(name || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
   if (!clean) return undefined;
+
+  const isClassical = CLASSICAL_LORE_RE.test(String(universe || ''));
+
+  const tryWiki = async () => {
+    try {
+      const wikiUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
+        clean.replace(/\s+/g, '_')
+      )}`;
+      const r = await fetch(wikiUrl, {
+        headers: { 'User-Agent': 'ClashVerdict/1.0 (https://clashverdict.com)' },
+        signal: AbortSignal.timeout(2500),
+      });
+      if (r.ok) {
+        const data = await r.json();
+        if (data?.thumbnail?.source && data?.type !== 'disambiguation') {
+          return data.thumbnail.source;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return undefined;
+  };
+
+  // For Biblical, mythological, historical & real-world entries, check Wikipedia FIRST for classical art
+  if (isClassical) {
+    const wikiThumb = await tryWiki();
+    if (wikiThumb) return wikiThumb;
+  }
 
   // 1. VS Battles Wiki (best coverage for anime, comics, gaming, cartoons & movies)
   try {
@@ -394,43 +426,32 @@ async function lookupPortraitUrl(name, universe) {
     // ignore
   }
 
-  // 2. AniList GraphQL (clean anime/manga character portraits)
-  try {
-    const r = await fetch('https://graphql.anilist.co', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: 'query ($s: String) { Page(page: 1, perPage: 1) { characters(search: $s) { image { large } } } }',
-        variables: { s: clean },
-      }),
-      signal: AbortSignal.timeout(2500),
-    });
-    if (r.ok) {
-      const data = await r.json();
-      const url = data?.data?.Page?.characters?.[0]?.image?.large;
-      if (url && !url.includes('default.jpg')) return url;
+  // 2. AniList GraphQL (clean anime/manga character portraits — skip for classical lore)
+  if (!isClassical) {
+    try {
+      const r = await fetch('https://graphql.anilist.co', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: 'query ($s: String) { Page(page: 1, perPage: 1) { characters(search: $s) { image { large } } } }',
+          variables: { s: clean },
+        }),
+        signal: AbortSignal.timeout(2500),
+      });
+      if (r.ok) {
+        const data = await r.json();
+        const url = data?.data?.Page?.characters?.[0]?.image?.large;
+        if (url && !url.includes('default.jpg')) return url;
+      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
   }
 
-  // 3. Wikipedia REST summary thumbnail (great for mythology, history, real animals)
-  try {
-    const wikiUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
-      clean.replace(/\s+/g, '_')
-    )}`;
-    const r = await fetch(wikiUrl, {
-      headers: { 'User-Agent': 'ClashVerdict/1.0 (https://clashverdict.com)' },
-      signal: AbortSignal.timeout(2500),
-    });
-    if (r.ok) {
-      const data = await r.json();
-      if (data?.thumbnail?.source && data?.type !== 'disambiguation') {
-        return data.thumbnail.source;
-      }
-    }
-  } catch {
-    // ignore
+  // 3. Wikipedia fallback for non-classical entries
+  if (!isClassical) {
+    const wikiThumb = await tryWiki();
+    if (wikiThumb) return wikiThumb;
   }
 
   return undefined;
@@ -441,7 +462,8 @@ async function runGeminiScout(characterName) {
   const prompt = `Create a concise Death Battle / Deadliest Warrior combat stat sheet for "${characterName}".
 Rules:
 - If you cannot recognize or verify this character/creature/warrior (e.g. random gibberish or unknown OC), set known=false and explain briefly in notFoundReason. Otherwise set known=true.
-- If a series/universe is specified (e.g. "Altair from Re:Creators"), strictly use THAT exact character and include the series in the name if it disambiguates them.
+- If a series/universe is specified (e.g. "Altair from Re:Creators" or "Lucifer (Biblical)"), strictly use THAT exact character and include the series in the name if it disambiguates them.
+- If the user asks for an Archangel, Biblical figure, or classical demon/mythological entity (e.g. "Archangel Gabriel", "Raphael", "Uriel", "Beelzebub", "Asmodeus", "Abaddon", "Metatron") without naming an anime/comic/show, use classical Biblical / Abrahamic / Demonology lore (universe: "Biblical & Abrahamic Lore") — DO NOT substitute an anime or TV adaptation.
 - Score stats 1-100 on a universal scale (Mortal ~20-55, Peak Human ~50-65, Superhuman ~65-82, Planetary ~82-92, Cosmic ~92-100).
 - powerRating: integer 50-1000 matching tier.
 - Provide 2-4 common aliases (including "${characterName}"), 3-4 signature weapons/abilities, 3 short canon feats, and 2 real weaknesses.`;

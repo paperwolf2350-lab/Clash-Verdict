@@ -42,6 +42,7 @@ const UNIVERSE_ALIASES: Array<[RegExp, string]> = [
   [/^greek\s+mythology$/i, 'Greek Mythology'],
   [/^norse\s+mythology$/i, 'Norse Mythology'],
   [/^egyptian\s+mythology$/i, 'Egyptian Mythology'],
+  [/biblical|abrahamic|judeo[-\s]*christian|bible|demonology/i, 'Biblical & Abrahamic Lore'],
   [/^historical(\s+warrior)?$|^history$/i, 'Historical Warriors'],
   [/^(real\s+life|real\s+world|nature|wildlife|animals?|prehistoric|dinosaurs?)/i, 'Real World & Prehistoric'],
 ];
