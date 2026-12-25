@@ -24,7 +24,6 @@ function cleanBaseName(name) {
     .trim();
 }
 
-// Quick parser to extract { id, name, universe } from our two TS roster files
 function extractTsFighters(filePath) {
   const src = fs.readFileSync(filePath, 'utf8');
   const results = [];
@@ -36,8 +35,19 @@ function extractTsFighters(filePath) {
   return results;
 }
 
-const ANIME_RE =
-  /dragon ball|naruto|one piece|bleach|jujutsu|demon slayer|my hero|attack on titan|chainsaw man|jojo|one-punch|hunter|fullmetal|berserk|fairy tail|black clover|overlord|sword art|solo leveling|tokyo ghoul|seven deadly|fire force|soul eater|gurren|code geass|death note|trigun|yu yu|inuyasha|sailor moon|saint seiya|fist of the north|baki|hajime|vinland|vagabond|rurouni|gintama|saiki|mob psycho|frieren|spy x family|mashle|kaiju no|dandadan|ghost in the shell|akira|evangelion|yu-gi-oh|digimon|hellsing|cowboy bebop|re:creators|re:zero/i;
+const REAL_OR_MYTH_RE =
+  /real life|real world|nature|wildlife|animal|prehistoric|dinosaur|historical|history|mythology|folklore/i;
+
+function titleMatchesCharacter(pageTitle, charName) {
+  const p = norm(cleanBaseName(pageTitle));
+  const c = norm(cleanBaseName(charName));
+  if (!p || !c) return false;
+  if (p === c || p.includes(c) || c.includes(p)) return true;
+  // Check token overlap (e.g. "Monkey D. Luffy" vs "Luffy")
+  const cTokens = c.split(' ').filter((t) => t.length >= 3);
+  const pTokens = new Set(p.split(' '));
+  return cTokens.some((t) => pTokens.has(t));
+}
 
 async function fetchSuperheroApiMap() {
   const map = new Map();
@@ -63,19 +73,52 @@ async function fetchSuperheroApiMap() {
   return map;
 }
 
+async function fetchVsBattlesThumb(name, universe) {
+  const base = cleanBaseName(name);
+  const queries = [base];
+  if (universe && !REAL_OR_MYTH_RE.test(universe)) {
+    queries.push(`${base} ${universe}`);
+  }
+
+  for (const q of queries) {
+    try {
+      const url = `https://vsbattles.fandom.com/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+        q
+      )}&gsrlimit=4&prop=pageimages&pithumbsize=320&format=json`;
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'ClashVerdict/1.0 (https://clashverdict.com)' },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const pages = data?.query?.pages
+        ? Object.values(data.query.pages).sort((a, b) => (a.index || 99) - (b.index || 99))
+        : [];
+      for (const p of pages) {
+        const thumb = p?.thumbnail?.source;
+        if (thumb && titleMatchesCharacter(p.title, name)) {
+          return thumb;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
 async function fetchAniListBatch(batch) {
   const fields = batch
     .map((f, idx) => {
       const q = cleanBaseName(f.name).replace(/"/g, '');
-      return `c${idx}: Page(page: 1, perPage: 1) { characters(search: "${q}") { image { large } } }`;
+      return `c${idx}: Page(page: 1, perPage: 1) { characters(search: "${q}") { name { full } image { large } } }`;
     })
     .join('\n');
 
-  const query = `query { ${fields} }`;
   const res = await fetch('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query: `query { ${fields} }` }),
     signal: AbortSignal.timeout(12000),
   });
   if (!res.ok) return {};
@@ -83,74 +126,32 @@ async function fetchAniListBatch(batch) {
   const data = json?.data || {};
   const out = {};
   batch.forEach((f, idx) => {
-    const url = data[`c${idx}`]?.characters?.[0]?.image?.large;
-    if (url && !url.includes('default.jpg')) {
+    const ch = data[`c${idx}`]?.characters?.[0];
+    const url = ch?.image?.large;
+    if (url && !url.includes('default.jpg') && titleMatchesCharacter(ch?.name?.full, f.name)) {
       out[f.id] = url;
     }
   });
   return out;
 }
 
-async function fetchWikiSearchThumb(name, universe) {
+async function fetchWikipediaThumb(name) {
   const base = cleanBaseName(name);
-  const query = `${base} ${universe || ''}`.trim();
   try {
-    const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
-      query
-    )}&gsrlimit=1&prop=pageimages&piprop=thumbnail&pithumbsize=320&format=json&origin=*`;
+    const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
+      base.replace(/\s+/g, '_')
+    )}`;
     const res = await fetch(url, {
       headers: { 'User-Agent': 'ClashVerdict/1.0 (https://clashverdict.com)' },
       signal: AbortSignal.timeout(4500),
     });
     if (!res.ok) return null;
     const data = await res.json();
-    const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
-    const thumb = pages[0]?.thumbnail?.source;
-    return thumb || null;
-  } catch {
-    return null;
-  }
-}
-
-async function fetchWikipediaThumb(name) {
-  const base = cleanBaseName(name);
-  const candidates = [base];
-  if (name !== base) candidates.unshift(name);
-
-  for (const title of candidates) {
-    try {
-      const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
-        title.replace(/\s+/g, '_')
-      )}`;
-      const res = await fetch(url, {
-        headers: { 'User-Agent': 'ClashVerdict/1.0 (https://clashverdict.com)' },
-        signal: AbortSignal.timeout(4500),
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      if (data?.type === 'disambiguation') {
-        // Retry with _(character)
-        const charUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
-          `${title.replace(/\s+/g, '_')}_(character)`
-        )}`;
-        const r2 = await fetch(charUrl, {
-          headers: { 'User-Agent': 'ClashVerdict/1.0 (https://clashverdict.com)' },
-          signal: AbortSignal.timeout(4500),
-        });
-        if (r2.ok) {
-          const d2 = await r2.json();
-          if (d2?.thumbnail?.source && d2?.type !== 'disambiguation') {
-            return d2.thumbnail.source;
-          }
-        }
-        continue;
-      }
-      if (data?.thumbnail?.source) {
-        return data.thumbnail.source;
-      }
-    } catch {
-      // ignore
+    if (data?.type !== 'disambiguation' && data?.thumbnail?.source) {
+      return data.thumbnail.source;
     }
+  } catch {
+    // ignore
   }
   return null;
 }
@@ -168,18 +169,16 @@ async function main() {
     all.push(f);
   }
 
-  const imageMap = fs.existsSync(OUT_PATH)
-    ? JSON.parse(fs.readFileSync(OUT_PATH, 'utf8'))
-    : {};
+  // Fresh rebuild to clear any bad Wikipedia OS/series icons from earlier pass
+  const imageMap = {};
 
-  console.log(`\n=== CLASH VERDICT $0 IMAGE ENRICHER ===`);
-  console.log(`Total fighters: ${all.length} | Already have image: ${Object.keys(imageMap).length}\n`);
+  console.log(`\n=== CLASH VERDICT $0 IMAGE ENRICHER v2 ===`);
+  console.log(`Total fighters: ${all.length}\n`);
 
-  // PASS 1: Akabab Superhero API (instant bulk)
+  // PASS 1: Akabab Superhero API (instant clean Marvel/DC/Star Wars)
   const heroMap = await fetchSuperheroApiMap();
   let pass1 = 0;
   for (const f of all) {
-    if (imageMap[f.id]) continue;
     const keys = [norm(f.name), norm(cleanBaseName(f.name)), ...(f.aliases || []).map(norm)];
     for (const k of keys) {
       if (heroMap.has(k)) {
@@ -189,58 +188,77 @@ async function main() {
       }
     }
   }
-  console.log(`Pass 1 (Superhero API): +${pass1} portraits`);
+  console.log(`Pass 1 (Superhero API):    +${pass1} portraits`);
   fs.writeFileSync(OUT_PATH, JSON.stringify(imageMap, null, 2));
 
-  // PASS 2: AniList GraphQL (batched 12 per request for Anime/Manga)
-  const animeTodo = all.filter((f) => !imageMap[f.id] && ANIME_RE.test(f.universe || ''));
+  // PASS 2: VS Battles Wiki (Fandom MediaWiki API — covers Anime, Cartoons, Games, Movies, Comics)
+  const vsbTodo = all.filter((f) => !imageMap[f.id]);
   let pass2 = 0;
-  for (let i = 0; i < animeTodo.length; i += 12) {
-    const batch = animeTodo.slice(i, i + 12);
-    try {
-      const found = await fetchAniListBatch(batch);
-      for (const [id, url] of Object.entries(found)) {
-        imageMap[id] = url;
-        pass2++;
-      }
-    } catch {
-      // ignore transient batch error
-    }
-    await new Promise((r) => setTimeout(r, 750));
-  }
-  console.log(`Pass 2 (AniList Anime): +${pass2} portraits`);
-  fs.writeFileSync(OUT_PATH, JSON.stringify(imageMap, null, 2));
-
-  // PASS 3: Wikipedia REST Summary + Search fallback (movies, games, cartoons, mythology, animals, history)
-  const wikiTodo = all.filter((f) => !imageMap[f.id]);
-  let pass3 = 0;
-  const WIKI_CONCURRENCY = 16;
-  for (let i = 0; i < wikiTodo.length; i += WIKI_CONCURRENCY) {
-    const batch = wikiTodo.slice(i, i + WIKI_CONCURRENCY);
+  const CONCURRENCY = 14;
+  for (let i = 0; i < vsbTodo.length; i += CONCURRENCY) {
+    const batch = vsbTodo.slice(i, i + CONCURRENCY);
     const settled = await Promise.all(
-      batch.map(async (f) => {
-        const thumb =
-          (await fetchWikipediaThumb(f.name)) ||
-          (await fetchWikiSearchThumb(f.name, f.universe));
-        return { id: f.id, thumb };
-      })
+      batch.map(async (f) => ({
+        id: f.id,
+        thumb: await fetchVsBattlesThumb(f.name, f.universe),
+      }))
     );
     for (const { id, thumb } of settled) {
       if (thumb) {
         imageMap[id] = thumb;
-        pass3++;
+        pass2++;
       }
     }
-    if ((i / WIKI_CONCURRENCY) % 10 === 0) {
+    if ((i / CONCURRENCY) % 10 === 0) {
       fs.writeFileSync(OUT_PATH, JSON.stringify(imageMap, null, 2));
     }
   }
+  console.log(`Pass 2 (VS Battles Wiki):  +${pass2} portraits`);
   fs.writeFileSync(OUT_PATH, JSON.stringify(imageMap, null, 2));
-  console.log(`Pass 3 (Wikipedia REST): +${pass3} portraits`);
+
+  // PASS 3: AniList GraphQL (for remaining anime/fictional misses, paced nicely)
+  const aniTodo = all.filter((f) => !imageMap[f.id] && !REAL_OR_MYTH_RE.test(f.universe || ''));
+  let pass3 = 0;
+  for (let i = 0; i < aniTodo.length; i += 8) {
+    const batch = aniTodo.slice(i, i + 8);
+    try {
+      const found = await fetchAniListBatch(batch);
+      for (const [id, url] of Object.entries(found)) {
+        imageMap[id] = url;
+        pass3++;
+      }
+    } catch {
+      // ignore
+    }
+    await new Promise((r) => setTimeout(r, 900));
+  }
+  console.log(`Pass 3 (AniList Anime):    +${pass3} portraits`);
+  fs.writeFileSync(OUT_PATH, JSON.stringify(imageMap, null, 2));
+
+  // PASS 4: Strict Wikipedia ONLY for real animals, dinosaurs, historical warriors & mythology
+  const wikiTodo = all.filter((f) => !imageMap[f.id] && REAL_OR_MYTH_RE.test(f.universe || ''));
+  let pass4 = 0;
+  for (let i = 0; i < wikiTodo.length; i += 12) {
+    const batch = wikiTodo.slice(i, i + 12);
+    const settled = await Promise.all(
+      batch.map(async (f) => ({
+        id: f.id,
+        thumb: await fetchWikipediaThumb(f.name),
+      }))
+    );
+    for (const { id, thumb } of settled) {
+      if (thumb) {
+        imageMap[id] = thumb;
+        pass4++;
+      }
+    }
+  }
+  console.log(`Pass 4 (Strict Wikipedia): +${pass4} portraits`);
+  fs.writeFileSync(OUT_PATH, JSON.stringify(imageMap, null, 2));
 
   const totalCovered = Object.keys(imageMap).length;
   const pct = ((totalCovered / all.length) * 100).toFixed(1);
-  console.log(`\n=== COMPLETE: ${totalCovered} / ${all.length} fighters (${pct}%) have portraits! ($0.00 cost) ===\n`);
+  console.log(`\n=== COMPLETE: ${totalCovered} / ${all.length} fighters (${pct}%) have verified portraits! ($0.00 cost) ===\n`);
 }
 
 main().catch((err) => {

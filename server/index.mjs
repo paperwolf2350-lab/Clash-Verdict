@@ -309,11 +309,54 @@ function addToSharedCache(fighter) {
   saveSharedCache(sharedCache);
 }
 
-async function lookupPortraitUrl(name) {
+async function lookupPortraitUrl(name, universe) {
   const clean = String(name || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
   if (!clean) return undefined;
 
-  // 1. Try Wikipedia REST summary thumbnail (fast, free, covers movies/games/mythology/comics/animals)
+  // 1. VS Battles Wiki (best coverage for anime, comics, gaming, cartoons & movies)
+  try {
+    const q = universe ? `${clean} ${universe}` : clean;
+    const vsbUrl = `https://vsbattles.fandom.com/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+      q
+    )}&gsrlimit=3&prop=pageimages&pithumbsize=320&format=json`;
+    const r = await fetch(vsbUrl, {
+      headers: { 'User-Agent': 'ClashVerdict/1.0 (https://clashverdict.com)' },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (r.ok) {
+      const data = await r.json();
+      const pages = data?.query?.pages
+        ? Object.values(data.query.pages).sort((a, b) => (a.index || 99) - (b.index || 99))
+        : [];
+      for (const p of pages) {
+        if (p?.thumbnail?.source) return p.thumbnail.source;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 2. AniList GraphQL (clean anime/manga character portraits)
+  try {
+    const r = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'query ($s: String) { Page(page: 1, perPage: 1) { characters(search: $s) { image { large } } } }',
+        variables: { s: clean },
+      }),
+      signal: AbortSignal.timeout(2500),
+    });
+    if (r.ok) {
+      const data = await r.json();
+      const url = data?.data?.Page?.characters?.[0]?.image?.large;
+      if (url && !url.includes('default.jpg')) return url;
+    }
+  } catch {
+    // ignore
+  }
+
+  // 3. Wikipedia REST summary thumbnail (great for mythology, history, real animals)
   try {
     const wikiUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
       clean.replace(/\s+/g, '_')
@@ -327,26 +370,6 @@ async function lookupPortraitUrl(name) {
       if (data?.thumbnail?.source && data?.type !== 'disambiguation') {
         return data.thumbnail.source;
       }
-    }
-  } catch {
-    // ignore
-  }
-
-  // 2. Fallback: AniList GraphQL (great for anime/manga characters)
-  try {
-    const r = await fetch('https://graphql.anilist.co', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: 'query ($s: String) { Character(search: $s) { image { large } } }',
-        variables: { s: clean },
-      }),
-      signal: AbortSignal.timeout(2500),
-    });
-    if (r.ok) {
-      const data = await r.json();
-      const url = data?.data?.Character?.image?.large;
-      if (url && !url.includes('default.jpg')) return url;
     }
   } catch {
     // ignore
@@ -396,7 +419,7 @@ Rules:
   }
 
   const fighter = buildFighterObj(parsed, characterName, 'srv');
-  fighter.imageUrl = await lookupPortraitUrl(fighter.name);
+  fighter.imageUrl = await lookupPortraitUrl(fighter.name, fighter.universe);
   addToSharedCache(fighter);
   return fighter;
 }
