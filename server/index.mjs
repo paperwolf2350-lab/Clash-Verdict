@@ -479,7 +479,7 @@ const server = http.createServer(async (req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
   try {
-    // 1. Health & live budget status
+    // 1. Health status (internal budget numbers stay server-side only)
     if (req.method === 'GET' && urlPath === '/api/health') {
       refreshBudgetWindows();
       return sendJson(res, 200, {
@@ -490,8 +490,6 @@ const server = http.createServer(async (req, res) => {
           perIpHour: MAX_SCOUTS_PER_IP_HOUR,
           perIpDay: MAX_SCOUTS_PER_IP_DAY,
           dailyRemaining: Math.max(0, MAX_DAILY_AI_CALLS - budgetState.dailyCalls),
-          monthlyCapUsd: MAX_MONTHLY_USD,
-          monthlySpentUsd: budgetState.monthlyUsd,
         },
       });
     }

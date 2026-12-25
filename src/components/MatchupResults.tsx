@@ -68,9 +68,9 @@ export const MatchupResults: React.FC<MatchupResultsProps> = ({
                 }}
               >
                 {result.source === 'gemini-ai'
-                  ? 'GEMINI AI LIVE'
+                  ? 'AI ANALYSIS'
                   : result.source === 'hybrid-cache'
-                    ? 'AI-CACHED • $0 SIM'
+                    ? 'AI SCOUTED'
                     : '1,000-SIM ENGINE'}
               </span>
             </div>

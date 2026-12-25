@@ -8,8 +8,6 @@ export interface ServerHealth {
     perIpHour: number;
     perIpDay: number;
     dailyRemaining: number;
-    monthlyCapUsd: number;
-    monthlySpentUsd: number;
   };
 }
 

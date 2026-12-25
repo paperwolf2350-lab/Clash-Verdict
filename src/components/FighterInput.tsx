@@ -141,8 +141,8 @@ export const FighterInput: React.FC<FighterInputProps> = ({
             <div style={{ fontSize: '0.8rem', color: '#cbd5e1' }}>
               {aiEnabled ? (
                 <>
-                  <strong>Eco AI Scout</strong> will stat &amp; cache{' '}
-                  <strong>{value.trim()}</strong> once (~$0.001).
+                  <strong>AI Scout</strong> will analyze &amp; add{' '}
+                  <strong>{value.trim()}</strong> to the arena live.
                 </>
               ) : (
                 <>

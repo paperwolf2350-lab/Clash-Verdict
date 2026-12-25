@@ -177,7 +177,7 @@ export const SoloVerse: React.FC<SoloVerseProps> = ({
             <Flame size={17} color="#f5b700" />
             Solo the Verse — Gauntlet Ladder &amp; All-At-Once Raid
           </h2>
-          <span className="tier-pill">{universeGroups.length} UNIVERSES READY • $0 SIM</span>
+          <span className="tier-pill">{universeGroups.length} UNIVERSES READY</span>
         </div>
 
         <div className="verse-setup-grid">
@@ -268,7 +268,7 @@ export const SoloVerse: React.FC<SoloVerseProps> = ({
                 onClick={handleFillMissing}
               >
                 <Sparkles size={13} />
-                {scouting ? 'Scouting...' : '+ Fill Missing Fighters (~$0.004)'}
+                {scouting ? 'Scouting...' : '+ Scout Missing Fighters'}
               </button>
             </div>
           </div>

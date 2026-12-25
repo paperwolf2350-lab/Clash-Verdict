@@ -270,7 +270,7 @@ export default function App() {
     ) as string[];
 
     setLoadingLabel(
-      `ECO SCOUTING ${missingNames.join(' & ').toUpperCase()} (CACHING FOREVER)...`
+      `SCOUTING ${missingNames.join(' & ').toUpperCase()}...`
     );
     setLoading(true);
 
@@ -368,7 +368,7 @@ export default function App() {
           <div className="topbar-actions">
             <div
               className="tier-pill"
-              title="Local roster + permanently cached AI fighters. Local simulations cost $0."
+              title="Total fighters available for instant 1,000-bout simulation"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -378,14 +378,7 @@ export default function App() {
               }}
             >
               <Database size={13} color="#22c55e" />
-              <span>
-                {allFighters.length} ROSTER
-                {cachedAiFighters.length > 0 ? ` (${cachedAiFighters.length} AI CACHED)` : ''}
-              </span>
-              <span style={{ opacity: 0.4 }}>•</span>
-              <span style={{ color: '#22c55e' }}>
-                EST ${costMetrics.estimatedSpendUsd.toFixed(3)}
-              </span>
+              <span>{allFighters.length.toLocaleString()} FIGHTERS</span>
             </div>
 
             <button
@@ -406,16 +399,7 @@ export default function App() {
               Custom Fighter
             </button>
 
-            {serverAiReady ? (
-              <div
-                className="btn btn-ai-active"
-                style={{ cursor: 'default' }}
-                title={`Protected server AI: ${serverHealth!.limits.perIpHour}/hr & ${serverHealth!.limits.perIpDay}/day per IP | $${serverHealth!.limits.monthlyCapUsd}/mo hard cap`}
-              >
-                <ShieldCheck size={15} />
-                Server AI: Protected
-              </div>
-            ) : (
+            {!serverAiReady && (
               <button
                 type="button"
                 className={`btn ${aiEnabled ? 'btn-ai-active' : ''}`}
