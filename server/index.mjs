@@ -309,6 +309,52 @@ function addToSharedCache(fighter) {
   saveSharedCache(sharedCache);
 }
 
+async function lookupPortraitUrl(name) {
+  const clean = String(name || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+  if (!clean) return undefined;
+
+  // 1. Try Wikipedia REST summary thumbnail (fast, free, covers movies/games/mythology/comics/animals)
+  try {
+    const wikiUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
+      clean.replace(/\s+/g, '_')
+    )}`;
+    const r = await fetch(wikiUrl, {
+      headers: { 'User-Agent': 'ClashVerdict/1.0 (https://clashverdict.com)' },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (r.ok) {
+      const data = await r.json();
+      if (data?.thumbnail?.source && data?.type !== 'disambiguation') {
+        return data.thumbnail.source;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 2. Fallback: AniList GraphQL (great for anime/manga characters)
+  try {
+    const r = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'query ($s: String) { Character(search: $s) { image { large } } }',
+        variables: { s: clean },
+      }),
+      signal: AbortSignal.timeout(2500),
+    });
+    if (r.ok) {
+      const data = await r.json();
+      const url = data?.data?.Character?.image?.large;
+      if (url && !url.includes('default.jpg')) return url;
+    }
+  } catch {
+    // ignore
+  }
+
+  return undefined;
+}
+
 async function runGeminiScout(characterName) {
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
   const prompt = `Create a concise Death Battle / Deadliest Warrior combat stat sheet for "${characterName}".
@@ -350,6 +396,7 @@ Rules:
   }
 
   const fighter = buildFighterObj(parsed, characterName, 'srv');
+  fighter.imageUrl = await lookupPortraitUrl(fighter.name);
   addToSharedCache(fighter);
   return fighter;
 }

@@ -33,6 +33,7 @@ export interface Fighter {
   powerRating: number; // 10 - 1000 scale for cross-tier realism
   accent: string;
   monogram: string;
+  imageUrl?: string;
   archetype: Archetype;
   stats: FighterStats;
   weapons: string[];

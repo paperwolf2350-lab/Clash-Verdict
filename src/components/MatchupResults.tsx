@@ -18,6 +18,7 @@ import {
 } from '../types';
 import { findFairOpponents } from '../engine/simulator';
 import { RadarChart } from './RadarChart';
+import { FighterAvatar } from './FighterAvatar';
 
 interface MatchupResultsProps {
   result: FightResult;
@@ -403,21 +404,25 @@ export const MatchupResults: React.FC<MatchupResultsProps> = ({
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
+                      gap: 12,
                     }}
                   >
-                    <div>
-                      <h4
-                        style={{
-                          fontFamily: 'Chakra Petch, sans-serif',
-                          fontSize: '1.25rem',
-                          fontWeight: 700,
-                          color,
-                        }}
-                      >
-                        {fighter.name}
-                      </h4>
-                      <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                        {fighter.universe} • {fighter.title}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <FighterAvatar fighter={fighter} size={52} accentColor={color} />
+                      <div>
+                        <h4
+                          style={{
+                            fontFamily: 'Chakra Petch, sans-serif',
+                            fontSize: '1.25rem',
+                            fontWeight: 700,
+                            color,
+                          }}
+                        >
+                          {fighter.name}
+                        </h4>
+                        <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
+                          {fighter.universe} • {fighter.title}
+                        </div>
                       </div>
                     </div>
                     <span className="tier-pill">

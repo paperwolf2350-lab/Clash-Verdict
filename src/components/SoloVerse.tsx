@@ -24,6 +24,7 @@ import {
   VerseSoloReport,
 } from '../engine/verseEngine';
 import { FighterInput } from './FighterInput';
+import { FighterAvatar } from './FighterAvatar';
 
 interface SoloVerseProps {
   allFighters: Fighter[];
@@ -501,6 +502,7 @@ export const SoloVerse: React.FC<SoloVerseProps> = ({
                       ) : (
                         <XCircle size={17} color="#ff2e55" />
                       )}
+                      <FighterAvatar fighter={st.opponent} size={36} />
                       <div style={{ minWidth: 0 }}>
                         <div className="gauntlet-opp-name">
                           {st.opponent.name}

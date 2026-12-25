@@ -1724,3 +1724,20 @@ body::before {
   background: rgba(255, 46, 85, 0.1);
   border-color: rgba(255, 46, 85, 0.45);
 }
+
+/* Fighter Portrait Avatar */
+.fighter-avatar-frame {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid;
+  background: #0b111e;
+  flex-shrink: 0;
+}
+
+.fighter-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}

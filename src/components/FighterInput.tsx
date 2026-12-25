@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, UserCheck } from 'lucide-react';
 import { Fighter } from '../types';
+import { FighterAvatar } from './FighterAvatar';
 
 interface FighterInputProps {
   side: 'A' | 'B';
@@ -103,17 +104,8 @@ export const FighterInput: React.FC<FighterInputProps> = ({
       <div className="fighter-preview-strip">
         {matchedFighter ? (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div
-                className="monogram-badge"
-                style={{
-                  background: `${cornerColor}22`,
-                  border: `1px solid ${cornerColor}66`,
-                  color: cornerColor,
-                }}
-              >
-                {matchedFighter.monogram}
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <FighterAvatar fighter={matchedFighter} size={46} accentColor={cornerColor} />
               <div>
                 <div
                   style={{

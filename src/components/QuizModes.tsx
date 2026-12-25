@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { BattleCondition, Fighter, FightResult, STAT_META, StatKey } from '../types';
 import { computeExpectedWinProb, simulateMatchup } from '../engine/simulator';
+import { FighterAvatar } from './FighterAvatar';
 
 interface QuizModesProps {
   allFighters: Fighter[];
@@ -339,9 +340,14 @@ export const QuizModes: React.FC<QuizModesProps> = ({ allFighters, onInspectMatc
                     </span>
                   </div>
 
-                  <div className="quiz-fighter-name">{fighter.name}</div>
-                  <div className="quiz-fighter-meta">
-                    {fighter.universe} • {fighter.title}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, width: '100%' }}>
+                    <FighterAvatar fighter={fighter} size={64} accentColor={accent} />
+                    <div>
+                      <div className="quiz-fighter-name">{fighter.name}</div>
+                      <div className="quiz-fighter-meta">
+                        {fighter.universe} • {fighter.title}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="weapon-tags" style={{ marginTop: 8 }}>
@@ -449,9 +455,14 @@ export const QuizModes: React.FC<QuizModesProps> = ({ allFighters, onInspectMatc
                 <span style={{ color: '#00d4ff' }}>BENCHMARK</span>
                 <span style={{ color: '#64748b' }}>{hlAnchor.tier}</span>
               </div>
-              <div className="quiz-fighter-name">{hlAnchor.name}</div>
-              <div className="quiz-fighter-meta">
-                {hlAnchor.universe} • {hlAnchor.title}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, width: '100%' }}>
+                <FighterAvatar fighter={hlAnchor} size={64} accentColor="#00d4ff" />
+                <div>
+                  <div className="quiz-fighter-name">{hlAnchor.name}</div>
+                  <div className="quiz-fighter-meta">
+                    {hlAnchor.universe} • {hlAnchor.title}
+                  </div>
+                </div>
               </div>
               <div className="weapon-tags" style={{ marginTop: 8 }}>
                 {hlAnchor.weapons.slice(0, 3).map((w, i) => (
@@ -482,9 +493,14 @@ export const QuizModes: React.FC<QuizModesProps> = ({ allFighters, onInspectMatc
                   {hlGuess ? hlChallenger.tier : 'TIER HIDDEN'}
                 </span>
               </div>
-              <div className="quiz-fighter-name">{hlChallenger.name}</div>
-              <div className="quiz-fighter-meta">
-                {hlChallenger.universe} • {hlChallenger.title}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, width: '100%' }}>
+                <FighterAvatar fighter={hlChallenger} size={64} accentColor="#ff2e55" />
+                <div>
+                  <div className="quiz-fighter-name">{hlChallenger.name}</div>
+                  <div className="quiz-fighter-meta">
+                    {hlChallenger.universe} • {hlChallenger.title}
+                  </div>
+                </div>
               </div>
               <div className="weapon-tags" style={{ marginTop: 8 }}>
                 {hlChallenger.weapons.slice(0, 3).map((w, i) => (

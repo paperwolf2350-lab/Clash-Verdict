@@ -1,6 +1,9 @@
 import { Fighter } from '../types';
 import { EXTRA_FIGHTERS } from './extraFighters';
 import precachedRaw from './precachedFighters.json';
+import imageMapRaw from './fighterImages.json';
+
+const FIGHTER_IMAGES = imageMapRaw as Record<string, string>;
 
 const TIER_BANDS: Record<Fighter['tier'], [number, number]> = {
   Mortal: [110, 230],
@@ -740,13 +743,18 @@ const CORE_FIGHTERS: Fighter[] = [
 const mergedBase = [...CORE_FIGHTERS, ...EXTRA_FIGHTERS, ...PRECACHED_FIGHTERS];
 const seenIds = new Set<string>();
 const seenNames = new Set<string>();
-export const FIGHTERS: Fighter[] = mergedBase.filter((f) => {
-  const norm = normalizeFighterKey(f.name);
-  if (seenIds.has(f.id) || seenNames.has(norm)) return false;
-  seenIds.add(f.id);
-  seenNames.add(norm);
-  return true;
-});
+export const FIGHTERS: Fighter[] = mergedBase
+  .filter((f) => {
+    const norm = normalizeFighterKey(f.name);
+    if (seenIds.has(f.id) || seenNames.has(norm)) return false;
+    seenIds.add(f.id);
+    seenNames.add(norm);
+    return true;
+  })
+  .map((f) => ({
+    ...f,
+    imageUrl: f.imageUrl || FIGHTER_IMAGES[f.id] || FIGHTER_IMAGES[normalizeFighterKey(f.name)],
+  }));
 
 export function normalizeFighterKey(str: string): string {
   return str
