@@ -4,9 +4,11 @@ import {
   DecisiveEdge,
   Fighter,
   FightPhase,
+  PostFightBreakdown,
   STAT_KEYS,
   STAT_META,
   StatKey,
+  VerdictPillar,
 } from '../types';
 
 function stripPunct(text: string): string {
@@ -345,4 +347,131 @@ export function buildPlayByPlay(params: {
 
 export function cleanXFactorQuote(text: string): string {
   return stripPunct(text);
+}
+
+export function buildLocalPostFightBreakdown(params: {
+  fighterA: Fighter;
+  fighterB: Fighter;
+  winner: Fighter;
+  loser: Fighter;
+  winnerSide: 'A' | 'B';
+  winProbability: number;
+  topEdge1: string;
+  loserBest: string;
+  haxNotes: string[];
+  rng: () => number;
+}): PostFightBreakdown {
+  const {
+    fighterA,
+    fighterB,
+    winner,
+    loser,
+    winnerSide,
+    winProbability,
+    topEdge1,
+    loserBest,
+    haxNotes,
+    rng,
+  } = params;
+
+  const physA = Math.round(
+    (fighterA.stats.strength + fighterA.stats.speed + fighterA.stats.durability) / 3
+  );
+  const physB = Math.round(
+    (fighterB.stats.strength + fighterB.stats.speed + fighterB.stats.durability) / 3
+  );
+  const physWinner: 'A' | 'B' | 'EVEN' =
+    Math.abs(physA - physB) <= 2 ? 'EVEN' : physA > physB ? 'A' : 'B';
+
+  const haxA = fighterA.stats.abilities;
+  const haxB = fighterB.stats.abilities;
+  const haxWinner: 'A' | 'B' | 'EVEN' =
+    Math.abs(haxA - haxB) <= 2 ? 'EVEN' : haxA > haxB ? 'A' : 'B';
+
+  const skillA = Math.round((fighterA.stats.combatSkill + fighterA.stats.battleIQ) / 2);
+  const skillB = Math.round((fighterB.stats.combatSkill + fighterB.stats.battleIQ) / 2);
+  const skillWinner: 'A' | 'B' | 'EVEN' =
+    Math.abs(skillA - skillB) <= 2 ? 'EVEN' : skillA > skillB ? 'A' : 'B';
+
+  const resWinner: 'A' | 'B' | 'EVEN' =
+    Math.abs(fighterA.powerRating - fighterB.powerRating) <= 20
+      ? winnerSide
+      : fighterA.powerRating > fighterB.powerRating
+        ? 'A'
+        : 'B';
+
+  const physLead = physWinner === 'A' ? fighterA : fighterB;
+  const haxLead = haxWinner === 'A' ? fighterA : fighterB;
+  const skillLead = skillWinner === 'A' ? fighterA : fighterB;
+
+  const pillars: VerdictPillar[] = [
+    {
+      title: 'Physicals',
+      winner: physWinner,
+      verdict:
+        physWinner === 'EVEN'
+          ? `Virtually deadlocked in raw physical output (${physA} vs ${physB} avg) — neither combatant can simply brute-force the other.`
+          : `${physLead.name} takes the physical edge (${Math.max(physA, physB)} vs ${Math.min(physA, physB)} avg), backed by feats like "${stripPunct(
+              physLead.signatureFeats[0] || 'high-tier combat power'
+            )}."`,
+    },
+    {
+      title: 'Arsenal & Hax',
+      winner: haxWinner,
+      verdict:
+        haxWinner === 'EVEN'
+          ? `Both fighters bring equally dangerous toolkits (${weaponAt(fighterA, 0)} vs ${weaponAt(fighterB, 0)}), forcing the fight to be decided elsewhere.`
+          : `${haxLead.name} commands the deeper, more lethal kit (${weaponAt(haxLead, 0)}${
+              haxLead.weapons[1] ? ` & ${haxLead.weapons[1]}` : ''
+            }), giving them more reliable ways to close the fight.`,
+    },
+    {
+      title: 'Skill & Battle IQ',
+      winner: skillWinner,
+      verdict:
+        skillWinner === 'EVEN'
+          ? `Both combatants match wits and technique evenly (${skillA} vs ${skillB} avg), making traps and feints hard to land cleanly.`
+          : `${skillLead.name} holds the sharper tactical edge (${Math.max(skillA, skillB)} vs ${Math.min(skillA, skillB)} avg), adapting faster once the opening exchanges reveal each fighter's rhythm.`,
+    },
+    {
+      title: 'Win Conditions & Counters',
+      winner: resWinner,
+      verdict:
+        haxNotes[0] ||
+        `${winner.name}'s overall scaling (${winner.tier}, PWR ${winner.powerRating}) gives them cleaner answers to ${loser.name}'s ${weaponAt(loser, 0)} than ${loser.name} has in return.`,
+    },
+  ];
+
+  const loserFeat = loser.signatureFeats[0]
+    ? `"${stripPunct(loser.signatureFeats[0])}"`
+    : weaponAt(loser, 0);
+  const loserCase =
+    winProbability >= 85
+      ? `To be fair, ${loser.name} wasn't completely empty-handed — ${loser.name} can still point to ${loserFeat} and their edge in ${loserBest.toLowerCase()}. Unfortunately, those threats rarely land cleanly enough to overcome ${winner.name}'s massive advantages across the board.`
+      : `${loser.name} genuinely had a path to victory here. Leaning on ${loserBest.toLowerCase()} and ${weaponAt(loser, 0)} (backed by ${loserFeat}), ${loser.name} wins ${(100 - winProbability).toFixed(1)}% of simulated timelines — it just wasn't consistent enough to take the majority.`;
+
+  const loserWeak = loser.weaknesses[0]
+    ? lowerFirst(loser.weaknesses[0])
+    : 'lack of a reliable counter to peak output';
+  const decisiveFactor =
+    haxNotes[0]
+      ? `${haxNotes[0]} Combined with ${winner.name}'s superiority in ${topEdge1.toLowerCase()} and ${loser.name}'s vulnerability (${loserWeak}), ${winner.name} holds the far more reliable win condition.`
+      : `Ultimately, ${winner.name}'s advantage in ${topEdge1.toLowerCase()} paired with ${weaponAt(winner, 0)} consistently exploited ${loser.name}'s biggest gap (${loserWeak}), sealing ${winProbability}% of bouts.`;
+
+  const closingLine = pick(
+    [
+      `${loser.name} brought the heat, but ${winner.name} held all the cards when it counted. The winner is ${winner.name}!`,
+      `In the end, ${loser.name} just couldn't overcome ${winner.name}'s ${topEdge1.toLowerCase()}. The winner is ${winner.name}!`,
+      `When the dust settles across 1,000 simulations, only one fighter is left standing. The winner is ${winner.name}!`,
+    ],
+    rng
+  );
+
+  return {
+    pillars,
+    loserCase,
+    decisiveFactor,
+    closingLine,
+    isAiDeep: false,
+  };
 }

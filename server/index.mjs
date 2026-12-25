@@ -9,6 +9,7 @@ const ROOT = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT, 'dist');
 const DATA_DIR = path.join(ROOT, 'data');
 const SHARED_CACHE_PATH = path.join(DATA_DIR, 'shared-cache.json');
+const BREAKDOWN_CACHE_PATH = path.join(DATA_DIR, 'breakdown-cache.json');
 const BUDGET_STATE_PATH = path.join(DATA_DIR, 'budget-state.json');
 const ENV_PATH = path.join(ROOT, '.env');
 
@@ -56,6 +57,22 @@ function saveSharedCache(list) {
 }
 
 let sharedCache = loadSharedCache();
+
+function loadBreakdownCache() {
+  try {
+    if (!fs.existsSync(BREAKDOWN_CACHE_PATH)) return {};
+    const parsed = JSON.parse(fs.readFileSync(BREAKDOWN_CACHE_PATH, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveBreakdownCache(obj) {
+  fs.writeFileSync(BREAKDOWN_CACHE_PATH, JSON.stringify(obj, null, 2));
+}
+
+let breakdownCache = loadBreakdownCache();
 
 // === PERSISTENT GLOBAL BUDGET STATE ===
 function todayKey() {
@@ -269,6 +286,28 @@ const VERSE_BATCH_SCHEMA = {
   required: ['fighters'],
 };
 
+const BREAKDOWN_SCHEMA = {
+  type: 'object',
+  properties: {
+    pillars: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          winner: { type: 'string', enum: ['A', 'B', 'EVEN'] },
+          verdict: { type: 'string' },
+        },
+        required: ['title', 'winner', 'verdict'],
+      },
+    },
+    loserCase: { type: 'string' },
+    decisiveFactor: { type: 'string' },
+    closingLine: { type: 'string' },
+  },
+  required: ['pillars', 'loserCase', 'decisiveFactor', 'closingLine'],
+};
+
 function buildFighterObj(parsed, fallbackName, prefix = 'srv') {
   const stats = {
     strength: clampStat(parsed.stats?.strength),
@@ -475,6 +514,56 @@ Rules:
   return added;
 }
 
+async function runGeminiBreakdown(payload) {
+  const { fighterA, fighterB, winnerSide, winProbability, condition } = payload;
+  const winner = winnerSide === 'A' ? fighterA : fighterB;
+  const loser = winnerSide === 'A' ? fighterB : fighterA;
+
+  const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+  const prompt = `Write a sharp, entertaining Death Battle-style post-fight verdict breakdown explaining why ${winner.name} beats ${loser.name} (${winProbability}% across 1,000 sims, condition: ${condition}).
+
+Fighter A: ${fighterA.name} (${fighterA.universe}, ${fighterA.tier})
+- Weapons/Powers: ${(fighterA.weapons || []).join(', ')}
+- Feats: ${(fighterA.signatureFeats || []).join('; ')}
+- Weaknesses: ${(fighterA.weaknesses || []).join('; ')}
+
+Fighter B: ${fighterB.name} (${fighterB.universe}, ${fighterB.tier})
+- Weapons/Powers: ${(fighterB.weapons || []).join(', ')}
+- Feats: ${(fighterB.signatureFeats || []).join('; ')}
+- Weaknesses: ${(fighterB.weaknesses || []).join('; ')}
+
+Rules:
+- pillars: exactly 4 items titled "Physicals", "Arsenal & Hax", "Skill & Battle IQ", and "Win Conditions & Counters". Compare specific canon abilities/feats between these two exact fighters.
+- loserCase: 2-3 sentences acknowledging ${loser.name}'s best arguments and win-conditions, and why they still fall short.
+- decisiveFactor: 2-3 sentences explaining the exact nail-in-the-coffin interaction (specific hax, stat gap, or weakness exploit).
+- closingLine: 1-2 punchy Wiz & Boomstick-style closing lines ending with "The winner is ${winner.name}!"`;
+
+  const interaction = await ai.interactions.create({
+    model: MODEL,
+    input: prompt,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: BREAKDOWN_SCHEMA,
+    },
+  });
+
+  const usage = interaction.usage || {};
+  recordSpend(
+    Number(usage.total_input_tokens ?? usage.input_tokens ?? 300),
+    Number(usage.total_output_tokens ?? usage.output_tokens ?? 450)
+  );
+
+  const parsed = JSON.parse(interaction.output_text || '{}');
+  return {
+    pillars: Array.isArray(parsed.pillars) ? parsed.pillars.slice(0, 4) : [],
+    loserCase: parsed.loserCase || '',
+    decisiveFactor: parsed.decisiveFactor || '',
+    closingLine: parsed.closingLine || `The winner is ${winner.name}!`,
+    isAiDeep: true,
+  };
+}
+
 // === HTTP HELPERS ===
 function sendJson(res, status, data) {
   res.writeHead(status, {
@@ -631,6 +720,40 @@ const server = http.createServer(async (req, res) => {
 
       const fighters = await runGeminiVerseFill(verseName, existingNames);
       return sendJson(res, 200, { fighters });
+    }
+
+    // 4b. Cached on-demand Death Battle-style Deep AI Breakdown
+    if (req.method === 'POST' && urlPath === '/api/breakdown') {
+      if (!GEMINI_API_KEY) {
+        return sendJson(res, 503, { error: 'Server AI key is not configured.' });
+      }
+      const body = await readJsonBody(req, 32 * 1024);
+      const { fighterA, fighterB, winnerSide, winProbability, condition } = body;
+      if (!fighterA?.name || !fighterB?.name) {
+        return sendJson(res, 400, { error: 'Missing fighter data.' });
+      }
+
+      const pairKey = `${normKey(fighterA.name)}__vs__${normKey(fighterB.name)}__${condition || 'standard'}`;
+      if (breakdownCache[pairKey]) {
+        return sendJson(res, 200, { breakdown: breakdownCache[pairKey], fromCache: true });
+      }
+
+      const ip = getClientIp(req);
+      const gate = checkRateLimit(ip, 'scout');
+      if (!gate.ok) {
+        return sendJson(res, gate.status, { error: gate.error });
+      }
+
+      const breakdown = await runGeminiBreakdown({
+        fighterA,
+        fighterB,
+        winnerSide: winnerSide === 'B' ? 'B' : 'A',
+        winProbability: Number(winProbability) || 55,
+        condition: condition || 'standard',
+      });
+      breakdownCache[pairKey] = breakdown;
+      saveBreakdownCache(breakdownCache);
+      return sendJson(res, 200, { breakdown, fromCache: false });
     }
 
     // 5. Static frontend assets (SPA fallback)

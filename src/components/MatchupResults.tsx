@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Award,
+  BookOpen,
   Flame,
   Scale,
   ShieldAlert,
@@ -13,6 +14,7 @@ import {
   BATTLE_CONDITIONS,
   Fighter,
   FightResult,
+  PostFightBreakdown,
   STAT_KEYS,
   STAT_META,
 } from '../types';
@@ -23,15 +25,32 @@ import { FighterAvatar } from './FighterAvatar';
 interface MatchupResultsProps {
   result: FightResult;
   allFighters: Fighter[];
+  canRequestDeepAi?: boolean;
+  onRequestDeepBreakdown?: (result: FightResult) => Promise<PostFightBreakdown>;
   onSelectMatchup: (nameA: string, nameB: string) => void;
 }
 
 export const MatchupResults: React.FC<MatchupResultsProps> = ({
   result,
   allFighters,
+  canRequestDeepAi = false,
+  onRequestDeepBreakdown,
   onSelectMatchup,
 }) => {
   const [activeTab, setActiveTab] = useState<'analytics' | 'fair-fights'>('analytics');
+  const [deepBreakdown, setDeepBreakdown] = useState<PostFightBreakdown | null>(null);
+  const [deepLoading, setDeepLoading] = useState(false);
+  const [deepError, setDeepError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDeepBreakdown(null);
+    setDeepError(null);
+    setDeepLoading(false);
+  }, [result.fighterA.id, result.fighterB.id, result.condition]);
+
+  const activeBreakdown = deepBreakdown ?? result.postFightBreakdown;
+  const loserName =
+    result.winnerSide === 'A' ? result.fighterB.name : result.fighterA.name;
 
   const { fighterA, fighterB, simWinsA, simWinsB, winnerSide } = result;
   const pctA = (simWinsA / 1000) * 100;
@@ -383,6 +402,115 @@ export const MatchupResults: React.FC<MatchupResultsProps> = ({
               </div>
             </div>
           </section>
+
+          {/* 3.5 DEATH BATTLE POST-FIGHT VERDICT BREAKDOWN */}
+          {activeBreakdown && (
+            <section className="hud-panel verdict-breakdown-panel">
+              <div className="panel-header" style={{ flexWrap: 'wrap' }}>
+                <h3 className="panel-title">
+                  <BookOpen size={16} color="#f5b700" />
+                  Post-Fight Breakdown — Why {result.winnerName} Won
+                  {activeBreakdown.isAiDeep && (
+                    <span
+                      className="tier-pill"
+                      style={{
+                        background: 'rgba(0, 212, 255, 0.16)',
+                        color: '#7dd3fc',
+                      }}
+                    >
+                      DEEP AI ANALYSIS
+                    </span>
+                  )}
+                </h3>
+
+                {canRequestDeepAi && onRequestDeepBreakdown && !activeBreakdown.isAiDeep && (
+                  <button
+                    type="button"
+                    className="btn btn-ai-active"
+                    style={{ padding: '6px 12px', fontSize: '0.78rem' }}
+                    disabled={deepLoading}
+                    onClick={async () => {
+                      setDeepLoading(true);
+                      setDeepError(null);
+                      try {
+                        const deep = await onRequestDeepBreakdown(result);
+                        setDeepBreakdown(deep);
+                      } catch (err: any) {
+                        setDeepError(err?.message || 'Could not generate deep breakdown.');
+                      } finally {
+                        setDeepLoading(false);
+                      }
+                    }}
+                  >
+                    <Sparkles size={13} />
+                    {deepLoading ? 'Writing Breakdown...' : 'Write Deep AI Breakdown'}
+                  </button>
+                )}
+              </div>
+
+              {deepError && (
+                <div className="notice-banner error-banner" style={{ marginTop: 0, marginBottom: 14 }}>
+                  {deepError}
+                </div>
+              )}
+
+              {/* 4 Verdict Pillars */}
+              <div className="pillars-grid">
+                {activeBreakdown.pillars.map((p, idx) => {
+                  const pColor =
+                    p.winner === 'A'
+                      ? '#00d4ff'
+                      : p.winner === 'B'
+                        ? '#ff2e55'
+                        : '#94a3b8';
+                  const pLabel =
+                    p.winner === 'A'
+                      ? `EDGE: ${fighterA.monogram}`
+                      : p.winner === 'B'
+                        ? `EDGE: ${fighterB.monogram}`
+                        : 'EVEN';
+                  return (
+                    <div
+                      key={idx}
+                      className="pillar-card"
+                      style={{ borderTopColor: pColor }}
+                    >
+                      <div className="pillar-head">
+                        <span className="pillar-title">{p.title}</span>
+                        <span className="tier-pill" style={{ color: pColor }}>
+                          {pLabel}
+                        </span>
+                      </div>
+                      <p className="pillar-text">{p.verdict}</p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Counter-Argument + Decisive Factor */}
+              <div className="verdict-essays-grid">
+                <div className="essay-box">
+                  <div className="dossier-section-title">
+                    Could {loserName} Have Won?
+                  </div>
+                  <p className="essay-text">{activeBreakdown.loserCase}</p>
+                </div>
+
+                <div className="essay-box essay-decisive">
+                  <div className="dossier-section-title" style={{ color: '#f5b700' }}>
+                    The Decisive Factor
+                  </div>
+                  <p className="essay-text">{activeBreakdown.decisiveFactor}</p>
+                </div>
+              </div>
+
+              {/* Closing Broadcast Call */}
+              <div className="closing-verdict-call">
+                <Award size={18} color="#f5b700" style={{ flexShrink: 0 }} />
+                <span>{activeBreakdown.closingLine}</span>
+              </div>
+            </section>
+          )}
 
           {/* 4. TALE OF THE TAPE DOSSIERS */}
           <section className="hud-panel">

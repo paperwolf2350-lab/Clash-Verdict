@@ -20,6 +20,7 @@ import {
   scoutMissingVerseFighters,
 } from './engine/geminiAnalyzer';
 import {
+  fetchDeepBreakdownViaServer,
   fetchServerCache,
   fetchServerHealth,
   scoutVerseViaServer,
@@ -692,6 +693,11 @@ export default function App() {
                 <MatchupResults
                   result={result}
                   allFighters={allFighters}
+                  canRequestDeepAi={serverAiReady}
+                  onRequestDeepBreakdown={async (res) => {
+                    const { breakdown } = await fetchDeepBreakdownViaServer(res);
+                    return breakdown;
+                  }}
                   onSelectMatchup={(a, b) => {
                     setNameA(a);
                     setNameB(b);

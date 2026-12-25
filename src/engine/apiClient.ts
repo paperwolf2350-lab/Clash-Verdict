@@ -1,4 +1,4 @@
-import { Fighter } from '../types';
+import { Fighter, FightResult, PostFightBreakdown } from '../types';
 
 export interface ServerHealth {
   ok: boolean;
@@ -62,4 +62,28 @@ export async function scoutVerseViaServer(
     throw new Error(data?.error || `Server error (${res.status})`);
   }
   return Array.isArray(data?.fighters) ? (data.fighters as Fighter[]) : [];
+}
+
+export async function fetchDeepBreakdownViaServer(
+  result: FightResult
+): Promise<{ breakdown: PostFightBreakdown; fromCache: boolean }> {
+  const res = await fetch('/api/breakdown', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fighterA: result.fighterA,
+      fighterB: result.fighterB,
+      winnerSide: result.winnerSide,
+      winProbability: result.winProbability,
+      condition: result.condition,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Server error (${res.status})`);
+  }
+  return {
+    breakdown: data.breakdown as PostFightBreakdown,
+    fromCache: Boolean(data.fromCache),
+  };
 }

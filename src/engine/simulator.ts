@@ -7,6 +7,7 @@ import {
 } from '../types';
 import {
   buildDecisiveEdges,
+  buildLocalPostFightBreakdown,
   buildPlayByPlay,
   buildVerdictSummary,
   cleanXFactorQuote,
@@ -343,6 +344,20 @@ export function simulateMatchup(
     rng,
   });
 
+  // Death Battle-style Post-Fight Verdict Breakdown ($0 local default)
+  const postFightBreakdown = buildLocalPostFightBreakdown({
+    fighterA,
+    fighterB,
+    winner,
+    loser,
+    winnerSide,
+    winProbability,
+    topEdge1,
+    loserBest,
+    haxNotes: hax.notes,
+    rng,
+  });
+
   return {
     fighterA,
     fighterB,
@@ -357,6 +372,7 @@ export function simulateMatchup(
     decisiveEdges,
     xFactors,
     playByPlay,
+    postFightBreakdown,
     source: 'roster-engine',
   };
 }

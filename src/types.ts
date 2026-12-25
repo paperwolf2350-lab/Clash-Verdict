@@ -62,6 +62,20 @@ export interface FightPhase {
   momentum: 'A' | 'B' | 'EVEN';
 }
 
+export interface VerdictPillar {
+  title: string;
+  winner: 'A' | 'B' | 'EVEN';
+  verdict: string;
+}
+
+export interface PostFightBreakdown {
+  pillars: VerdictPillar[];
+  loserCase: string;
+  decisiveFactor: string;
+  closingLine: string;
+  isAiDeep?: boolean;
+}
+
 export interface FightResult {
   fighterA: Fighter;
   fighterB: Fighter;
@@ -76,6 +90,7 @@ export interface FightResult {
   decisiveEdges: DecisiveEdge[];
   xFactors: string[];
   playByPlay: FightPhase[];
+  postFightBreakdown?: PostFightBreakdown;
   source: 'roster-engine' | 'gemini-ai' | 'hybrid-cache';
 }
 
