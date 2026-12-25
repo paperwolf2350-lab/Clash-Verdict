@@ -1,5 +1,57 @@
 import { Fighter, FightResult, PostFightBreakdown } from '../types';
 
+const LS_DEV_TOKEN = 'clash_verdict_dev_token';
+
+export function getSavedDevToken(): string {
+  try {
+    return (localStorage.getItem(LS_DEV_TOKEN) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setSavedDevToken(token: string) {
+  try {
+    if (token.trim()) {
+      localStorage.setItem(LS_DEV_TOKEN, token.trim());
+    } else {
+      localStorage.removeItem(LS_DEV_TOKEN);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function buildHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const devToken = getSavedDevToken();
+  if (devToken) headers['X-Dev-Token'] = devToken;
+  return headers;
+}
+
+export async function verifyDevToken(token: string): Promise<{
+  ok: boolean;
+  dailyCalls?: number;
+  monthlySpentUsd?: number;
+  sharedCachedCount?: number;
+  breakdownCachedCount?: number;
+  error?: string;
+}> {
+  const res = await fetch('/api/dev-verify', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Dev-Token': token.trim(),
+    },
+    body: '{}',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, error: data?.error || `Error (${res.status})` };
+  }
+  return data;
+}
+
 export interface ServerHealth {
   ok: boolean;
   aiConfigured: boolean;
@@ -38,7 +90,7 @@ export async function scoutViaServer(
 ): Promise<{ fighter: Fighter; fromCache: boolean }> {
   const res = await fetch('/api/scout', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildHeaders(),
     body: JSON.stringify({ name }),
   });
   const data = await res.json().catch(() => ({}));
@@ -54,7 +106,7 @@ export async function scoutVerseViaServer(
 ): Promise<Fighter[]> {
   const res = await fetch('/api/scout-verse', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildHeaders(),
     body: JSON.stringify({ verseName, existingNames }),
   });
   const data = await res.json().catch(() => ({}));
@@ -69,7 +121,7 @@ export async function fetchDeepBreakdownViaServer(
 ): Promise<{ breakdown: PostFightBreakdown; fromCache: boolean }> {
   const res = await fetch('/api/breakdown', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildHeaders(),
     body: JSON.stringify({
       fighterA: result.fighterA,
       fighterB: result.fighterB,

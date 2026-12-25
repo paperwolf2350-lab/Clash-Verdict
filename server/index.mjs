@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 
@@ -26,6 +27,7 @@ if (fs.existsSync(ENV_PATH)) {
 
 const PORT = Number(process.env.PORT || 8787);
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const DEV_ADMIN_TOKEN = (process.env.DEV_ADMIN_TOKEN || '').trim();
 const MODEL = 'gemini-3.5-flash-lite';
 const INPUT_RATE_PER_M = 0.30;
 const OUTPUT_RATE_PER_M = 2.50;
@@ -142,8 +144,25 @@ function getClientIp(req) {
   return req.socket?.remoteAddress || 'unknown';
 }
 
-function checkRateLimit(ip, kind) {
+function isAuthorizedDev(req) {
+  if (!DEV_ADMIN_TOKEN) return false;
+  const provided = String(req.headers['x-dev-token'] || '').trim();
+  if (!provided || provided.length !== DEV_ADMIN_TOKEN.length) return false;
+  try {
+    return crypto.timingSafeEqual(
+      Buffer.from(provided, 'utf8'),
+      Buffer.from(DEV_ADMIN_TOKEN, 'utf8')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function checkRateLimit(ip, kind, isDev = false) {
   refreshBudgetWindows();
+  if (isDev) {
+    return { ok: true, isDev: true };
+  }
   if (budgetState.monthlyUsd >= MAX_MONTHLY_USD) {
     return {
       ok: false,
@@ -653,6 +672,27 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // 1b. Verify Owner Dev Token
+    if (req.method === 'POST' && urlPath === '/api/dev-verify') {
+      if (!DEV_ADMIN_TOKEN) {
+        return sendJson(res, 503, {
+          ok: false,
+          error: 'DEV_ADMIN_TOKEN is not set in Railway Variables yet.',
+        });
+      }
+      if (!isAuthorizedDev(req)) {
+        return sendJson(res, 401, { ok: false, error: 'Invalid dev token.' });
+      }
+      refreshBudgetWindows();
+      return sendJson(res, 200, {
+        ok: true,
+        dailyCalls: budgetState.dailyCalls,
+        monthlySpentUsd: budgetState.monthlyUsd,
+        sharedCachedCount: sharedCache.length,
+        breakdownCachedCount: Object.keys(breakdownCache).length,
+      });
+    }
+
     // 2. Shared server-side fighter cache (downloaded once on page load -> $0 for all users!)
     if (req.method === 'GET' && urlPath === '/api/cache') {
       return sendJson(res, 200, { fighters: sharedCache });
@@ -685,7 +725,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const ip = getClientIp(req);
-      const gate = checkRateLimit(ip, 'scout');
+      const gate = checkRateLimit(ip, 'scout', isAuthorizedDev(req));
       if (!gate.ok) {
         return sendJson(res, gate.status, { error: gate.error });
       }
@@ -713,7 +753,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const ip = getClientIp(req);
-      const gate = checkRateLimit(ip, 'verse');
+      const gate = checkRateLimit(ip, 'verse', isAuthorizedDev(req));
       if (!gate.ok) {
         return sendJson(res, gate.status, { error: gate.error });
       }
@@ -739,7 +779,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const ip = getClientIp(req);
-      const gate = checkRateLimit(ip, 'scout');
+      const gate = checkRateLimit(ip, 'scout', isAuthorizedDev(req));
       if (!gate.ok) {
         return sendJson(res, gate.status, { error: gate.error });
       }

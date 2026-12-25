@@ -23,9 +23,12 @@ import {
   fetchDeepBreakdownViaServer,
   fetchServerCache,
   fetchServerHealth,
+  getSavedDevToken,
   scoutVerseViaServer,
   scoutViaServer,
   ServerHealth,
+  setSavedDevToken,
+  verifyDevToken,
 } from './engine/apiClient';
 import {
   checkAndConsumeRateLimit,
@@ -130,6 +133,23 @@ export default function App() {
   const [showAiModal, setShowAiModal] = useState(false);
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [customModalSeed, setCustomModalSeed] = useState('');
+  const [showDevModal, setShowDevModal] = useState(false);
+  const [devModeActive, setDevModeActive] = useState<boolean>(() => Boolean(getSavedDevToken()));
+  const [devDraft, setDevDraft] = useState<string>(() => getSavedDevToken());
+  const [devStatus, setDevStatus] = useState<string | null>(null);
+  const [brandClicks, setBrandClicks] = useState(0);
+
+  // Hidden keyboard shortcut: Ctrl + Shift + D opens Owner Dev Mode
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setShowDevModal((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const [loading, setLoading] = useState(false);
   const [loadingLabel, setLoadingLabel] = useState('RUNNING 1,000 COMBAT SIMULATIONS...');
@@ -357,7 +377,20 @@ export default function App() {
       {/* TOP BROADCAST HEADER */}
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand">
+          <div
+            className="brand"
+            style={{ cursor: 'pointer', userSelect: 'none' }}
+            onClick={() => {
+              const next = brandClicks + 1;
+              if (next >= 3) {
+                setBrandClicks(0);
+                setShowDevModal(true);
+              } else {
+                setBrandClicks(next);
+                setTimeout(() => setBrandClicks(0), 1200);
+              }
+            }}
+          >
             <div className="brand-mark">
               <Swords size={20} />
             </div>
@@ -368,6 +401,23 @@ export default function App() {
           </div>
 
           <div className="topbar-actions">
+            {devModeActive && (
+              <button
+                type="button"
+                className="tier-pill"
+                style={{
+                  border: '1px solid rgba(245, 183, 0, 0.55)',
+                  background: 'rgba(245, 183, 0, 0.14)',
+                  color: '#fde047',
+                  cursor: 'pointer',
+                  padding: '6px 10px',
+                }}
+                title="Owner Dev Mode active — rate limits bypassed. Click to manage."
+                onClick={() => setShowDevModal(true)}
+              >
+                DEV MODE
+              </button>
+            )}
             <div
               className="tier-pill"
               title="Total fighters available for instant 1,000-bout simulation"
@@ -719,6 +769,77 @@ export default function App() {
           onSave={saveAiSettings}
           onClose={() => setShowAiModal(false)}
         />
+      )}
+
+      {showDevModal && (
+        <div className="modal-backdrop" onClick={() => setShowDevModal(false)}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-title">Owner Dev Mode</div>
+            <p className="modal-sub">
+              Enter your <code>DEV_ADMIN_TOKEN</code> (set in Railway Variables) to bypass per-IP
+              and daily API limits from this browser. Regular visitors remain protected.
+            </p>
+            <div className="form-group">
+              <label className="form-label" htmlFor="dev-token-input">
+                Dev Admin Token
+              </label>
+              <input
+                id="dev-token-input"
+                type="password"
+                className="form-input"
+                placeholder="Enter your secret DEV_ADMIN_TOKEN..."
+                value={devDraft}
+                onChange={(e) => setDevDraft(e.target.value)}
+              />
+            </div>
+            {devStatus && (
+              <div
+                className={`notice-banner ${devStatus.startsWith('Unlocked') ? '' : 'error-banner'}`}
+                style={{ marginTop: 8, marginBottom: 8 }}
+              >
+                {devStatus}
+              </div>
+            )}
+            <div className="modal-footer">
+              {devModeActive && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setSavedDevToken('');
+                    setDevDraft('');
+                    setDevModeActive(false);
+                    setDevStatus('Dev Mode disabled on this browser.');
+                  }}
+                >
+                  Lock / Disable
+                </button>
+              )}
+              <button type="button" className="btn" onClick={() => setShowDevModal(false)}>
+                Close
+              </button>
+              <button
+                type="button"
+                className="btn btn-ai-active"
+                onClick={async () => {
+                  if (!devDraft.trim()) return;
+                  const res = await verifyDevToken(devDraft.trim());
+                  if (res.ok) {
+                    setSavedDevToken(devDraft.trim());
+                    setDevModeActive(true);
+                    setDevStatus(
+                      `Unlocked! Unlimited scouts active. (Server stats: ${res.sharedCachedCount} shared fighters, ${res.breakdownCachedCount} AI breakdowns, $${(res.monthlySpentUsd ?? 0).toFixed(4)} est. month spend)`
+                    );
+                  } else {
+                    setDevStatus(res.error || 'Invalid token.');
+                  }
+                }}
+              >
+                Verify &amp; Unlock
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {showCustomModal && (
