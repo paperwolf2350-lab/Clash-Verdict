@@ -11,6 +11,7 @@ import {
   buildVerdictSummary,
   cleanXFactorQuote,
 } from './narrativeEngine';
+import { evaluateHaxMatchup } from './haxEngine';
 
 // Deterministic pseudo-random generator seeded by matchup so results are consistent & reproducible
 function createSeededRng(seedStr: string) {
@@ -136,8 +137,9 @@ export function computeExpectedWinProb(
   const baseA = computeEffectivePower(fighterA, condition);
   const baseB = computeEffectivePower(fighterB, condition);
   const arch = getArchetypeEdge(fighterA, fighterB);
+  const hax = evaluateHaxMatchup(fighterA, fighterB);
   const spread = condition === 'equalized-stats' ? 52 : 95;
-  const diff = baseA + arch.bonusA - baseB;
+  const diff = baseA + arch.bonusA + hax.bonusA - baseB;
   const raw = 1 / (1 + Math.exp(-diff / spread));
   return Math.min(0.996, Math.max(0.004, raw));
 }
@@ -210,8 +212,9 @@ export function simulateMatchup(
   const baseA = computeEffectivePower(fighterA, condition);
   const baseB = computeEffectivePower(fighterB, condition);
   const arch = getArchetypeEdge(fighterA, fighterB);
+  const hax = evaluateHaxMatchup(fighterA, fighterB);
 
-  const scoreA = baseA + arch.bonusA;
+  const scoreA = baseA + arch.bonusA + hax.bonusA;
   const scoreB = baseB;
 
   // Logistic win probability per simulated bout
@@ -270,6 +273,9 @@ export function simulateMatchup(
 
   // X-Factors
   const xFactors: string[] = [];
+  for (const hNote of hax.notes.slice(0, 2)) {
+    xFactors.push(hNote);
+  }
   if (arch.note) xFactors.push(arch.note);
   if (condition === 'prep-24h') {
     xFactors.push(

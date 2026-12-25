@@ -2,25 +2,12 @@ import { Fighter } from '../types';
 import { EXTRA_FIGHTERS } from './extraFighters';
 import precachedRaw from './precachedFighters.json';
 import imageMapRaw from './fighterImages.json';
+import { computePeakWeightedPower } from '../engine/haxEngine';
 
 const FIGHTER_IMAGES = imageMapRaw as Record<string, string>;
 
-const TIER_BANDS: Record<Fighter['tier'], [number, number]> = {
-  Mortal: [110, 230],
-  'Peak Human': [240, 390],
-  Superhuman: [410, 680],
-  Planetary: [690, 850],
-  Cosmic: [860, 995],
-};
-
 export function calibratePowerRating(fighter: Fighter): number {
-  const [min, max] = TIER_BANDS[fighter.tier] ?? [410, 680];
-  const s = fighter.stats;
-  const avg =
-    (s.strength + s.speed + s.durability + s.battleIQ + s.abilities + s.combatSkill) / 6;
-  // Map stat average (roughly 30..98) cleanly into [0..1] within the fighter's tier band
-  const t = Math.max(0, Math.min(1, (avg - 30) / 68));
-  return Math.round(min + t * (max - min));
+  return computePeakWeightedPower(fighter);
 }
 
 const PRECACHED_FIGHTERS: Fighter[] = (precachedRaw as Fighter[]).map((f) => ({
